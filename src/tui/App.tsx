@@ -10,7 +10,7 @@ type Screen =
   | { phase: 'stopping' }
   | { phase: 'ready'; report: Report; summary?: string; failures: string[] }
 
-function Shortcuts({ hasUpdates }: { hasUpdates: boolean }) {
+function Shortcuts({ hasUpdates, hasItems }: { hasUpdates: boolean; hasItems: boolean }) {
   const keys = hasUpdates
     ? [
         ['↑↓', 'move'],
@@ -19,6 +19,7 @@ function Shortcuts({ hasUpdates }: { hasUpdates: boolean }) {
         ['enter', 'update'],
       ]
     : []
+  if (hasItems && !hasUpdates) keys.push(['↑↓', 'move'])
   keys.push(['r', 'refresh'], ['q', 'quit'])
   return (
     <Box marginTop={1} flexWrap="wrap" columnGap={2}>
@@ -42,7 +43,7 @@ function Results({
   onUpdate: (items: Item[]) => void
 }) {
   const { report, summary, failures } = screen
-  const updates = report.items.filter((i) => i.kind)
+  const items = report.items.toSorted((a, b) => Number(!!b.kind) - Number(!!a.kind))
   const errors = [...failures, ...report.errors]
   return (
     <>
@@ -52,14 +53,14 @@ function Results({
           {errors.length} error(s) · {errors[0].replace(/\s+/g, ' ')}
         </Text>
       )}
-      {updates.length ? (
-        <Picker notices={Number(!!summary) + Number(errors.length > 0)} items={updates} onUpdate={onUpdate} />
+      {items.length ? (
+        <Picker notices={Number(!!summary) + Number(errors.length > 0)} items={items} onUpdate={onUpdate} />
       ) : (
         <Text color={report.errors.length ? undefined : 'green'}>
-          {report.errors.length ? 'Scan incomplete.' : '✓ No updates available.'}
+          {report.errors.length ? 'Scan incomplete.' : 'No global packages found.'}
         </Text>
       )}
-      <Shortcuts hasUpdates={updates.length > 0} />
+      <Shortcuts hasUpdates={items.some((i) => i.kind)} hasItems={items.length > 0} />
     </>
   )
 }

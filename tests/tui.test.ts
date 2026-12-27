@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 test.skipIf(process.platform === 'win32')(
-  'TUI stays open after updates, empty scans and errors until quit',
+  'TUI stays open after updates, current packages and errors until quit',
   async () => {
     const dir = mkdtempSync(join(tmpdir(), 'upit-tui-'))
     const npm = join(dir, 'npm')
@@ -16,12 +16,12 @@ case "$1" in
  list)
  if [ -f "$STATE" ]; then
    if [ -s "$STATE" ]; then echo unavailable >&2; exit 1; fi
-   echo '{}'
+   echo '{"dependencies":{"demo":{"version":"1.1.0"}}}'
  else
-   echo '{"dependencies":{"demo":{"version":"1.0.0"}}}'
+   echo '{"dependencies":{"other":{"version":"1.1.0"},"npm":{"version":"11.0.0"},"demo":{"version":"1.0.0"}}}'
  fi ;;
  view) echo '"1.1.0"' ;;
- install) : > "$STATE" ;;
+ install) [ "$3" = demo@1.1.0 ] || exit 1; : > "$STATE" ;;
 esac`,
     )
     chmodSync(npm, 0o755)
@@ -51,8 +51,10 @@ esac`,
       return frame
     }
     try {
-      const frame = await waitFor('minor')
+      const frame = await waitFor('skipped')
       expect(frame).toContain('1/1 selected')
+      expect(frame).toContain('current')
+      expect(frame.indexOf('demo')).toBeLessThan(frame.indexOf('other'))
       const header = frame.split('\n').find((line) => line.includes('Current'))!
       const row = frame.split('\n').find((line) => line.includes('demo'))!
       for (const [label, value] of [
@@ -60,12 +62,16 @@ esac`,
         ['Via', 'npm'],
         ['Current', '1.0.0'],
         ['Latest', '1.1.0'],
-        ['Type', 'minor'],
+        ['Status', 'minor'],
       ]) {
         expect(row.indexOf(value)).toBe(header.indexOf(label))
       }
+      child.terminal!.write('a')
+      await waitFor('0/1 selected')
+      child.terminal!.write('a')
+      await waitFor('1/1 selected')
       child.terminal!.write('\r')
-      await waitFor('No updates available')
+      expect(await waitFor('No updates available')).toContain('demo')
       await Bun.write(state, 'fail')
       child.terminal!.write('r')
       await waitFor('unavailable')

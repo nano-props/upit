@@ -19,15 +19,21 @@ function PackageRow({
   versionWidth: number
   compact: boolean
 }) {
-  const color = item.kind && colors[item.kind]
+  const color = item.kind ? colors[item.kind] : item.error ? 'red' : undefined
+  const status =
+    item.kind ?? (item.error ? 'error' : item.skip ? 'skipped' : item.current === item.latest ? 'current' : 'hold')
   const versions = (
     <Text wrap="truncate-end">
       <Text dimColor>{item.current.padEnd(compact ? 0 : versionWidth)}</Text>
-      {' → '}
-      <Text color={color}>{item.latest?.padEnd(compact ? 0 : versionWidth)}</Text>
-      <Text color={color}>
-        {'  '}
-        {item.kind}
+      {item.kind ? ' → ' : compact ? '  ' : '   '}
+      {(!compact || item.kind) && (
+        <Text dimColor={!item.kind} color={color}>
+          {(item.latest ?? '—').padEnd(compact ? 0 : versionWidth)}
+        </Text>
+      )}
+      <Text color={color} dimColor={!item.kind && !item.error}>
+        {compact && !item.kind ? '' : '  '}
+        {status}
       </Text>
     </Text>
   )
@@ -36,7 +42,7 @@ function PackageRow({
       <Box>
         <Text color="cyan">{active ? '❯ ' : '  '}</Text>
         <Text color={selected ? 'cyan' : undefined} dimColor={!selected}>
-          {selected ? '● ' : '○ '}
+          {!item.kind ? '  ' : selected ? '● ' : '○ '}
         </Text>
         <Box width={nameWidth}>
           <Text bold={active} color={active ? 'cyan' : undefined} wrap="truncate-middle">
@@ -64,28 +70,39 @@ export function Picker({
   notices: number
 }) {
   const [cursor, move] = useState(0)
-  const [selected, setSelected] = useState(() => items.map((i) => i.kind !== 'major'))
-  const count = selected.filter(Boolean).length
+  const eligible = items.filter((i) => i.kind)
+  const [selected, setSelected] = useState(() => new Set(eligible.filter((i) => i.kind !== 'major')))
+  const count = selected.size
   const { rows, columns } = useWindowSize()
   const width = Math.min(columns, 96) - 2
   const versionWidth = items.reduce((width, i) => Math.max(width, i.current.length, i.latest?.length ?? 0), 7)
   // Reserve the cursor, selection, manager, arrow and change label.
-  const compact = width < Math.max(66, 22 + 2 * versionWidth + 18)
-  const nameWidth = Math.max(1, compact ? width - 12 : width - 22 - 2 * versionWidth)
+  const compact = width < Math.max(66, 24 + 2 * versionWidth + 18)
+  const nameWidth = Math.max(1, compact ? width - 12 : width - 24 - 2 * versionWidth)
   const size = Math.max(1, Math.floor((rows - (columns < 46 ? 10 : 8) - notices) / (compact ? 2 : 1)))
   const start = Math.max(0, cursor - size + 1)
   useInput((input, key) => {
     if (key.upArrow || input === 'k') move((n) => (n + items.length - 1) % items.length)
     if (key.downArrow || input === 'j') move((n) => (n + 1) % items.length)
-    if (input === ' ') setSelected((prev) => prev.map((v, j) => (j === cursor ? !v : v)))
-    if (input === 'a') setSelected((prev) => Array<boolean>(prev.length).fill(!prev.every(Boolean)))
-    if (key.return && count) onUpdate(items.filter((_, j) => selected[j]))
+    const current = items[cursor]
+    if (input === ' ' && current.kind)
+      setSelected((prev) => {
+        const next = new Set(prev)
+        if (!next.delete(current)) next.add(current)
+        return next
+      })
+    if (input === 'a') setSelected((prev) => new Set(prev.size === eligible.length ? [] : eligible))
+    if (key.return && count) onUpdate(eligible.filter((item) => selected.has(item)))
   })
   return (
     <Box flexDirection="column">
       <Box justifyContent="space-between">
         <Text bold>
-          {count}/{items.length} selected
+          {eligible.length
+            ? `${count}/${eligible.length} selected`
+            : items.some((i) => i.error)
+              ? 'Scan incomplete'
+              : 'No updates available'}
         </Text>
         {items.length > size && (
           <Text dimColor>
@@ -99,7 +116,7 @@ export function Picker({
           {'Via'.padEnd(6)}
           {'Current'.padEnd(versionWidth + 3)}
           {'Latest'.padEnd(versionWidth + 2)}
-          Type
+          Status
         </Text>
       )}
       <Text dimColor>{'─'.repeat(Math.max(0, width))}</Text>
@@ -108,7 +125,7 @@ export function Picker({
           key={start + j}
           item={item}
           active={start + j === cursor}
-          selected={selected[start + j]}
+          selected={selected.has(item)}
           nameWidth={nameWidth}
           versionWidth={versionWidth}
           compact={compact}
