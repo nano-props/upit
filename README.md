@@ -1,33 +1,35 @@
 # upit
 
-Check and update global npm, pnpm and Bun packages in one terminal.
+Check and update global npm, pnpm, and Bun packages.
 
-## Quick start (Bun 1.5+ for AOT)
+## Install
+
+Requires Bun 1.5+ and `~/.local/bin` on your `PATH`.
 
 ```sh
 git clone https://github.com/nano-props/upit.git
 cd upit
 bun install --frozen-lockfile
 bun run build
-./dist/upit
+bun run link:local
 ```
 
-Updates appear first within each manager. Minor and patch updates are preselected.
+The last step links `~/.local/bin/upit` to this project's `dist/upit`, replacing any existing file or symlink.
 
-↑/↓ move · Space toggle · `a` toggle all · Enter install · `r` refresh · `q` quit
+## Usage
 
-Home/End jump to the first or last package. Page Up/Down scroll by page. Use `e` to cycle through errors.
+Run `upit` to choose updates. Minor and patch updates are selected by default.
 
-## CLI
+`↑`/`↓` move · `Space` toggle · `a` toggle all · `Enter` update · `r` refresh · `e` next error · `q` quit
 
 ```sh
-./dist/upit list                     # List global packages
-./dist/upit check                    # Check for updates
-./dist/upit update --safe --dry-run  # Preview minor and patch updates
-./dist/upit update prettier -m bun   # Update Prettier with Bun
-./dist/upit update --all             # Include major updates after confirmation
-./dist/upit --help                   # Show all options
+upit list                     # List global packages
+upit check                    # Check for updates
+upit update --safe --dry-run  # Preview minor and patch updates
+upit update prettier -m bun   # Update Prettier with Bun
+upit update --all             # Include major updates
+upit --help                   # Show all options
 ```
 
-Named updates check only the requested packages. A missing name stops the command before installation.
-Each install checks the local version before and after. Batch updates continue past individual failures and return a nonzero exit code on failure.
+Use `-y` to skip the confirmation prompt.
+If a requested package is missing, upit installs nothing. If an install fails, upit finishes the batch and exits with a nonzero status.
