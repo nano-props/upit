@@ -1,8 +1,16 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Box, Text, useInput, useWindowSize } from 'ink'
-import type { Item } from '#/core.ts'
+import { contentWidth, visibleRange } from '#/tui/layout.ts'
+import type { GlobalPackage, ScanReport } from '#/packages.ts'
 
 const colors = { major: 'red', minor: 'yellow', patch: 'green' }
+
+function packageStatus(item: GlobalPackage) {
+  if (item.error) return 'error'
+  if (item.skip) return 'skipped'
+  if (item.kind) return item.kind
+  return item.current === item.latest ? 'current' : 'held'
+}
 
 function PackageRow({
   item,
@@ -12,7 +20,7 @@ function PackageRow({
   versionWidth,
   compact,
 }: {
-  item: Item
+  item: GlobalPackage
   active: boolean
   selected: boolean
   nameWidth: number
@@ -20,8 +28,7 @@ function PackageRow({
   compact: boolean
 }) {
   const color = item.kind ? colors[item.kind] : item.error ? 'red' : undefined
-  const status =
-    item.kind ?? (item.error ? 'error' : item.skip ? 'skipped' : item.current === item.latest ? 'current' : 'hold')
+  const status = packageStatus(item)
   const versions = (
     <Text wrap="truncate-end">
       <Text dimColor>{item.current.padEnd(compact ? 0 : versionWidth)}</Text>
@@ -56,38 +63,43 @@ function PackageRow({
   )
 }
 
-// The first visible package always gets a heading, even halfway through a group.
-function visibleRange(items: Item[], cursor: number, lines: number, rowHeight: number) {
-  let start = cursor
-  let end = cursor + 1
-  let remaining = lines - rowHeight - 1
-  const cost = (i: number) => rowHeight + Number(items[i].manager !== items[i - 1].manager)
-  while (start > 0 && remaining >= cost(start)) remaining -= cost(start--)
-  while (end < items.length && remaining >= cost(end)) remaining -= cost(end++)
-  return { start, end }
-}
-
-export function Picker({
-  items,
+export function PackageList({
+  report,
   onUpdate,
-  notices,
+  reservedRows,
 }: {
-  items: Item[]
-  onUpdate: (items: Item[]) => void
-  notices: number
+  report: ScanReport
+  onUpdate: (items: GlobalPackage[]) => void
+  reservedRows: number
 }) {
-  const [cursor, move] = useState(0)
-  const eligible = items.filter((i) => i.kind)
+  const { items, eligible, groups, versionWidth } = useMemo(() => {
+    const groups = Map.groupBy(report.items, (item) => item.manager)
+    const items = Array.from(groups.values()).flatMap((group) =>
+      group.sort((a, b) => Number(!!b.kind) - Number(!!a.kind)),
+    )
+    const versionWidth = items.reduce(
+      (width, item) => Math.max(width, item.current.length, item.latest?.length ?? 0),
+      7,
+    )
+    return { groups, items, eligible: items.filter((item) => item.kind), versionWidth }
+  }, [report])
+  const [cursor, move] = useState(() =>
+    Math.max(
+      0,
+      items.findIndex((item) => item.kind),
+    ),
+  )
   const [selected, setSelected] = useState(() => new Set(eligible.filter((i) => i.kind !== 'major')))
   const count = selected.size
   const { rows, columns } = useWindowSize()
-  const width = Math.min(columns, 96) - 2
-  const versionWidth = items.reduce((width, i) => Math.max(width, i.current.length, i.latest?.length ?? 0), 7)
-  const compact = width < Math.max(58, 18 + 2 * versionWidth + 18)
-  const nameWidth = Math.max(1, compact ? width - 4 : width - 18 - 2 * versionWidth)
-  const lines = rows - (columns < 46 ? 9 : 7) - notices
+  const width = contentWidth(columns)
+  // Marker, column spacing, version arrow and status occupy 18 cells.
+  const remaining = width - 18 - 2 * versionWidth
+  const compact = remaining < 18
+  const nameWidth = compact ? Math.max(1, width - 4) : remaining
+  // Title, spacing, selection count, column headers and a spare terminal line.
+  const lines = rows - 6 - reservedRows + Number(compact)
   const { start, end } = visibleRange(items, cursor, lines, compact ? 2 : 1)
-  const counts = Map.groupBy(items, (item) => item.manager)
   useInput((input, key) => {
     if (key.upArrow || input === 'k') move((n) => (n + items.length - 1) % items.length)
     if (key.downArrow || input === 'j') move((n) => (n + 1) % items.length)
@@ -107,7 +119,7 @@ export function Picker({
         <Text bold>
           {eligible.length
             ? `${count}/${eligible.length} selected`
-            : items.some((i) => i.error)
+            : report.errors.length
               ? 'Scan incomplete'
               : 'No updates available'}
         </Text>
@@ -126,9 +138,9 @@ export function Picker({
         </Text>
       )}
       {items.slice(start, end).map((item, j) => {
-        const label = `─ ${item.manager} (${counts.get(item.manager)?.length}) `
+        const label = `─ ${item.manager} (${groups.get(item.manager)?.length}) `
         return (
-          <Fragment key={start + j}>
+          <Fragment key={item.manager + ':' + item.name}>
             {(j === 0 || items[start + j - 1].manager !== item.manager) && (
               <Text dimColor wrap="truncate-end">
                 {label.padEnd(width, '─')}

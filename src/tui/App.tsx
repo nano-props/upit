@@ -1,80 +1,81 @@
 import { useEffect, useRef, useState } from 'react'
 import { Box, Text, useApp, useInput, useWindowSize } from 'ink'
-import { scan, upgrade } from '#/core.ts'
-import type { Item, Manager, Report } from '#/core.ts'
-import { Picker } from '#/tui/Picker.tsx'
+import { scan, upgrade } from '#/packages.ts'
+import type { GlobalPackage, PackageManager, ScanReport } from '#/packages.ts'
+import { contentWidth, shortcutRows } from '#/tui/layout.ts'
+import { PackageList } from '#/tui/PackageList.tsx'
 
 type Screen =
   | { phase: 'scanning' }
   | { phase: 'updating'; message: string }
   | { phase: 'stopping' }
-  | { phase: 'ready'; report: Report; summary?: string; failures: string[] }
-
-function Shortcuts({ hasUpdates, hasItems }: { hasUpdates: boolean; hasItems: boolean }) {
-  const keys = hasUpdates
-    ? [
-        ['↑↓', 'move'],
-        ['space', 'toggle'],
-        ['a', 'all'],
-        ['enter', 'update'],
-      ]
-    : []
-  if (hasItems && !hasUpdates) keys.push(['↑↓', 'move'])
-  keys.push(['r', 'refresh'], ['q', 'quit'])
-  return (
-    <Box marginTop={1} flexWrap="wrap" columnGap={2}>
-      {keys.map(([key, label]) => (
-        <Text key={key}>
-          <Text bold color="cyan">
-            {key}
-          </Text>{' '}
-          <Text dimColor>{label}</Text>
-        </Text>
-      ))}
-    </Box>
-  )
-}
+  | { phase: 'ready'; report: ScanReport; summary?: string; failures: string[] }
 
 function Results({
   screen,
   onUpdate,
 }: {
   screen: Extract<Screen, { phase: 'ready' }>
-  onUpdate: (items: Item[]) => void
+  onUpdate: (items: GlobalPackage[]) => void
 }) {
   const { report, summary, failures } = screen
-  const groups = Map.groupBy(report.items, (item) => item.manager)
-  const items = Array.from(groups.values()).flatMap((group) =>
-    group.sort((a, b) => Number(!!b.kind) - Number(!!a.kind)),
+  const { items } = report
+  const { columns } = useWindowSize()
+  const shortcuts = shortcutRows(
+    contentWidth(columns),
+    items.length > 0,
+    items.some((item) => item.kind),
   )
   const errors = [...failures, ...report.errors]
   return (
     <>
-      {summary && <Text color={failures.length ? 'yellow' : 'green'}>{summary}</Text>}
+      {summary && (
+        <Text wrap="truncate-end" color={failures.length ? 'yellow' : 'green'}>
+          {summary}
+        </Text>
+      )}
       {errors.length > 0 && (
         <Text wrap="truncate-end" color="red">
-          {errors.length} error(s) · {errors[0].replace(/\s+/g, ' ')}
+          {errors.length} {errors.length === 1 ? 'error' : 'errors'} · {Bun.stripANSI(errors[0]).replace(/\s+/g, ' ')}
         </Text>
       )}
       {items.length ? (
-        <Picker notices={Number(!!summary) + Number(errors.length > 0)} items={items} onUpdate={onUpdate} />
+        <PackageList
+          reservedRows={shortcuts.length + Number(!!summary) + Number(errors.length > 0)}
+          report={report}
+          onUpdate={onUpdate}
+        />
       ) : (
         <Text color={report.errors.length ? undefined : 'green'}>
           {report.errors.length ? 'Scan incomplete.' : 'No global packages found.'}
         </Text>
       )}
-      <Shortcuts hasUpdates={items.some((i) => i.kind)} hasItems={items.length > 0} />
+      <Box flexDirection="column" marginTop={1}>
+        {shortcuts.map((row) => (
+          <Text key={row[0][0]} wrap="truncate-end">
+            {row.map(([key, label], index) => (
+              <Text key={key}>
+                {index > 0 ? '  ' : ''}
+                <Text bold color="cyan">
+                  {key}
+                </Text>{' '}
+                <Text dimColor>{label}</Text>
+              </Text>
+            ))}
+          </Text>
+        ))}
+      </Box>
     </>
   )
 }
 
-export function App({ managers }: { managers: Manager[] }) {
+export function App({ managers }: { managers: PackageManager[] }) {
   const { exit } = useApp()
   const { columns } = useWindowSize()
   const [screen, setScreen] = useState<Screen>({ phase: 'scanning' })
   const active = useRef<AbortController | null>(null)
 
-  async function refresh(items: Item[] = []) {
+  async function refresh(items: GlobalPackage[] = []) {
     if (active.current) return
     const controller = new AbortController()
     active.current = controller
@@ -135,7 +136,7 @@ export function App({ managers }: { managers: Manager[] }) {
       ? `${screen.report.items.length} package${screen.report.items.length === 1 ? '' : 's'}`
       : managers.join('  ·  ')
   return (
-    <Box flexDirection="column" width={Math.min(columns, 96)} paddingX={1}>
+    <Box flexDirection="column" width={contentWidth(columns) + 2} paddingX={1}>
       <Box justifyContent="space-between" marginBottom={1}>
         <Text bold color="cyan">
           ↑ upit

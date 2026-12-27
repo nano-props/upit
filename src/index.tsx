@@ -1,8 +1,7 @@
 import { parseArgs } from 'node:util'
 import { createInterface } from 'node:readline/promises'
 import { render } from 'ink'
-import { managers, scan, upgrade, command } from '#/core.ts'
-import type { Manager } from '#/core.ts'
+import { managers, scan, upgrade, updateCommand } from '#/packages.ts'
 import { App } from '#/tui/App.tsx'
 
 async function main() {
@@ -39,13 +38,12 @@ upit update <packages...>    Update matching names across selected managers
       throw Error('Choose --all, --safe or package names. JSON is for list/check only.')
   } else if (names.length || v.safe || v.all || v.yes || v['dry-run'])
     throw Error('Use upit update for upgrade options')
-  if (mode === 'pick' && (!tty || v.json)) throw Error('Picker requires an interactive terminal')
-  const selected =
-    v.manager === undefined
-      ? managers.filter((m) => Bun.which(m))
-      : (Array.from(new Set(v.manager.split(','))) as Manager[])
-  if ((!selected.length && mode !== 'pick') || selected.some((m) => !managers.includes(m) || !Bun.which(m)))
-    throw Error('Unknown or unavailable package manager')
+  if (mode === 'pick' && (!tty || v.json)) throw Error('Interactive mode requires an interactive terminal')
+  const requested = v.manager?.split(',').map((name) => name.trim())
+  const selected = managers.filter((manager) => (!requested || requested.includes(manager)) && Bun.which(manager))
+  const unavailable = requested?.find((name) => !selected.some((manager) => manager === name))
+  if (unavailable !== undefined) throw Error('Unknown or unavailable package manager: ' + (unavailable || '(empty)'))
+  if (!selected.length && mode !== 'pick') throw Error('No supported package managers found on PATH')
   if (mode === 'pick') {
     const app = render(<App managers={selected} />, { exitOnCtrlC: false })
     await app.waitUntilExit()
@@ -57,16 +55,16 @@ upit update <packages...>    Update matching names across selected managers
   if (v.json) return console.log(JSON.stringify(report, null, 2))
   report.errors.forEach((e) => console.error(e))
   if (mode === 'list') {
-    for (const i of report.items) console.log(i.manager, i.name, i.current, i.skip ?? '')
+    for (const i of report.items) console.log([i.manager, i.name, i.current, i.skip].filter(Boolean).join(' '))
     return
   }
   const rows = report.items.filter(
     (i) => i.kind && (!v.safe || i.kind !== 'major') && (!names.length || names.includes(i.name)),
   )
-  if (!rows.length) return console.log('No matching updates found.')
+  if (!rows.length) return console.log(report.errors.length ? 'Scan incomplete.' : 'No matching updates found.')
   for (const i of rows) console.log(i.manager, i.name, i.current, '→', i.latest, i.kind)
   if (mode === 'check') return
-  if (v['dry-run']) return rows.forEach((i) => console.log(command(i).join(' ')))
+  if (v['dry-run']) return rows.forEach((i) => console.log(updateCommand(i).join(' ')))
   if (!v.yes) {
     if (!tty) throw Error('Use -y for unattended updates')
     const rl = createInterface({
