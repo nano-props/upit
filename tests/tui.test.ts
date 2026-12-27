@@ -1,14 +1,14 @@
-import { expect, test } from 'bun:test';
-import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { expect, test } from 'bun:test'
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 test.skipIf(process.platform === 'win32')(
   'TUI stays open after updates, empty scans and errors until quit',
   async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'upit-tui-'));
-    const npm = join(dir, 'npm');
-    const state = join(dir, 'state');
+    const dir = mkdtempSync(join(tmpdir(), 'upit-tui-'))
+    const npm = join(dir, 'npm')
+    const state = join(dir, 'state')
     await Bun.write(
       npm,
       `#!/bin/sh
@@ -23,9 +23,9 @@ case "$1" in
  view) echo '"1.1.0"' ;;
  install) : > "$STATE" ;;
 esac`,
-    );
-    chmodSync(npm, 0o755);
-    let output = '';
+    )
+    chmodSync(npm, 0o755)
+    let output = ''
     const child = Bun.spawn([process.execPath, 'src/index.tsx'], {
       env: {
         ...process.env,
@@ -38,31 +38,30 @@ esac`,
         cols: 90,
         rows: 24,
         data(_, data) {
-          output += Buffer.from(data).toString();
+          output += Buffer.from(data).toString()
         },
       },
-    });
+    })
     async function waitFor(text: string) {
-      for (let i = 0; i < 150 && !output.includes(text); i++)
-        await Bun.sleep(10);
-      expect(output).toContain(text);
-      expect(child.exitCode).toBeNull();
-      output = '';
+      for (let i = 0; i < 150 && !output.includes(text); i++) await Bun.sleep(10)
+      expect(output).toContain(text)
+      expect(child.exitCode).toBeNull()
+      output = ''
     }
     try {
-      await waitFor('1/1 selected');
-      child.terminal!.write('\r');
-      await waitFor('No updates available');
-      await Bun.write(state, 'fail');
-      child.terminal!.write('r');
-      await waitFor('unavailable');
-      child.terminal!.write('q');
-      expect(await child.exited).toBe(0);
+      await waitFor('1/1 selected')
+      child.terminal!.write('\r')
+      await waitFor('No updates available')
+      await Bun.write(state, 'fail')
+      child.terminal!.write('r')
+      await waitFor('unavailable')
+      child.terminal!.write('q')
+      expect(await child.exited).toBe(0)
     } finally {
-      child.kill();
-      child.terminal?.close();
-      rmSync(dir, { recursive: true, force: true });
+      child.kill()
+      child.terminal?.close()
+      rmSync(dir, { recursive: true, force: true })
     }
   },
   10000,
-);
+)
