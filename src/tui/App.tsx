@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Box, Text, useApp, useInput } from 'ink'
+import { Box, Text, useApp, useInput, useWindowSize } from 'ink'
 import { scan, upgrade } from '#/core.ts'
 import type { Item, Manager, Report } from '#/core.ts'
 import { Picker } from '#/tui/Picker.tsx'
@@ -9,6 +9,30 @@ type Screen =
   | { phase: 'updating'; message: string }
   | { phase: 'stopping' }
   | { phase: 'ready'; report: Report; summary?: string; failures: string[] }
+
+function Shortcuts({ hasUpdates }: { hasUpdates: boolean }) {
+  const keys = hasUpdates
+    ? [
+        ['↑↓', 'move'],
+        ['space', 'toggle'],
+        ['a', 'all'],
+        ['enter', 'update'],
+      ]
+    : []
+  keys.push(['r', 'refresh'], ['q', 'quit'])
+  return (
+    <Box marginTop={1} flexWrap="wrap" columnGap={2}>
+      {keys.map(([key, label]) => (
+        <Text key={key}>
+          <Text bold color="cyan">
+            {key}
+          </Text>{' '}
+          <Text dimColor>{label}</Text>
+        </Text>
+      ))}
+    </Box>
+  )
+}
 
 function Results({
   screen,
@@ -29,19 +53,20 @@ function Results({
         </Text>
       )}
       {updates.length ? (
-        <Picker items={updates} onUpdate={onUpdate} />
+        <Picker notices={Number(!!summary) + Number(errors.length > 0)} items={updates} onUpdate={onUpdate} />
       ) : (
-        <Text>
-          {report.errors.length ? 'Scan incomplete. No updates found in checked packages.' : 'No updates available.'}
+        <Text color={report.errors.length ? undefined : 'green'}>
+          {report.errors.length ? 'Scan incomplete.' : '✓ No updates available.'}
         </Text>
       )}
-      <Text dimColor>r refresh q quit</Text>
+      <Shortcuts hasUpdates={updates.length > 0} />
     </>
   )
 }
 
 export function App({ managers }: { managers: Manager[] }) {
   const { exit } = useApp()
+  const { columns } = useWindowSize()
   const [screen, setScreen] = useState<Screen>({ phase: 'scanning' })
   const active = useRef<AbortController | null>(null)
 
@@ -101,13 +126,32 @@ export function App({ managers }: { managers: Manager[] }) {
     } else if (input === 'r' && screen.phase === 'ready') void refresh()
   })
 
+  const sources = managers.map((manager) =>
+    screen.phase === 'ready'
+      ? manager + ' ' + screen.report.items.filter((item) => item.manager === manager).length
+      : manager,
+  )
   return (
-    <Box flexDirection="column">
-      <Text bold color="cyan">
-        ↑ upit <Text dimColor>{managers.join(' · ')}</Text>
-      </Text>
-      {screen.phase === 'scanning' && <Text>Scanning… q quit</Text>}
-      {screen.phase === 'updating' && <Text>{screen.message} q quit after current package</Text>}
+    <Box flexDirection="column" width={Math.min(columns, 96)} paddingX={1}>
+      <Box justifyContent="space-between" marginBottom={1}>
+        <Text bold color="cyan">
+          ↑ upit
+        </Text>
+        <Text dimColor wrap="truncate-end">
+          {sources.join('  ·  ')}
+        </Text>
+      </Box>
+      {screen.phase === 'scanning' && (
+        <Text>
+          Scanning… <Text dimColor>q quit</Text>
+        </Text>
+      )}
+      {screen.phase === 'updating' && (
+        <>
+          <Text wrap="truncate-end">{screen.message}</Text>
+          <Text dimColor>q quit after current package</Text>
+        </>
+      )}
       {screen.phase === 'stopping' && <Text>Finishing current package before quitting…</Text>}
       {screen.phase === 'ready' && <Results screen={screen} onUpdate={refresh} />}
     </Box>
