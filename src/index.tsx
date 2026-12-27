@@ -46,7 +46,8 @@ upit update <packages...>    Update matching names across selected managers
   if (!selected.length && mode !== 'pick') throw Error('No supported package managers found on PATH')
   if (mode === 'pick') {
     const app = render(<App managers={selected} />, { exitOnCtrlC: false })
-    await app.waitUntilExit()
+    const result = await app.waitUntilExit()
+    if (typeof result === 'string' && result) console.error(result)
     return
   }
   if (tty && !v.json) console.error('↑ upit   Scanning ' + selected.join(', ') + '…')

@@ -89,3 +89,61 @@ esac`,
   },
   10000,
 )
+
+for (const early of [false, true]) {
+  test.skipIf(process.platform === 'win32')(
+    `failed TUI install returns 1 when quitting ${early ? 'during' : 'after'} the install`,
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'upit-exit-'))
+      const npm = join(dir, 'npm')
+      await Bun.write(
+        npm,
+        `#!/bin/sh
+case "$1" in
+ list) echo '{"dependencies":{"demo":{"version":"1.0.0"}}}' ;;
+ view) echo '"1.1.0"' ;;
+ install) : > "$PATH/started"; while [ ! -f "$PATH/finish" ]; do /bin/sleep 0.02; done; echo install-failed >&2; exit 1 ;;
+esac`,
+      )
+      chmodSync(npm, 0o755)
+      let output = ''
+      const child = Bun.spawn([process.execPath, 'src/index.tsx'], {
+        env: { ...process.env, PATH: dir, TERM: 'xterm-256color', CI: 'false' },
+        terminal: {
+          cols: 90,
+          rows: 24,
+          data(_, data) {
+            output += Buffer.from(data).toString()
+          },
+        },
+      })
+      async function waitFor(text: string) {
+        for (let i = 0; i < 200 && !output.includes(text); i++) await Bun.sleep(10)
+        expect(output).toContain(text)
+      }
+      try {
+        await waitFor('1/1 selected')
+        child.terminal!.write('\r')
+        for (let i = 0; i < 200 && !(await Bun.file(join(dir, 'started')).exists()); i++) await Bun.sleep(10)
+        expect(await Bun.file(join(dir, 'started')).exists()).toBe(true)
+        if (early) {
+          child.terminal!.write('q')
+          await waitFor('Finishing current')
+        }
+        await Bun.write(join(dir, 'finish'), 'ok')
+        if (!early) {
+          await waitFor('1 failed')
+          child.terminal!.write('q')
+        }
+        expect(await child.exited).toBe(1)
+        await waitFor('install-failed')
+      } finally {
+        await Bun.write(join(dir, 'finish'), 'ok')
+        child.kill()
+        child.terminal?.close()
+        rmSync(dir, { recursive: true, force: true })
+      }
+    },
+    10000,
+  )
+}

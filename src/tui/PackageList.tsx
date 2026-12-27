@@ -100,7 +100,9 @@ export function PackageList({
   // Title, spacing, selection count, column headers and a spare terminal line.
   const lines = rows - 6 - reservedRows + Number(compact)
   const detail = items[cursor].skip
-  const { start, end } = visibleRange(items, cursor, lines - Number(!!detail), compact ? 2 : 1)
+  const rowHeight = compact ? 2 : 1
+  const listHeight = Math.max(rowHeight + 1, Math.min(lines, items.length * rowHeight + groups.size))
+  const { start, end } = visibleRange(items, cursor, listHeight, rowHeight)
   useInput((input, key) => {
     if (key.upArrow || input === 'k') move((n) => (n + items.length - 1) % items.length)
     if (key.downArrow || input === 'j') move((n) => (n + 1) % items.length)
@@ -142,31 +144,35 @@ export function PackageList({
           Status
         </Text>
       )}
-      {items.slice(start, end).map((item, j) => {
-        const label = `─ ${item.manager} (${groups.get(item.manager)?.length}) `
-        return (
-          <Fragment key={item.manager + ':' + item.name}>
-            {(j === 0 || items[start + j - 1].manager !== item.manager) && (
-              <Text dimColor wrap="truncate-end">
-                {label.padEnd(width, '─')}
-              </Text>
-            )}
-            <PackageRow
-              item={item}
-              active={start + j === cursor}
-              selected={selected.has(item)}
-              nameWidth={nameWidth}
-              versionWidth={versionWidth}
-              compact={compact}
-            />
-          </Fragment>
-        )
-      })}
-      {detail && (
-        <Text dimColor wrap="truncate-end">
-          Skipped · {detail}
-        </Text>
-      )}
+      <Box flexDirection="column" height={listHeight}>
+        {items.slice(start, end).map((item, j) => {
+          const label = `─ ${item.manager} (${groups.get(item.manager)?.length}) `
+          return (
+            <Fragment key={item.manager + ':' + item.name}>
+              {(j === 0 || items[start + j - 1].manager !== item.manager) && (
+                <Text dimColor wrap="truncate-end">
+                  {label.padEnd(width, '─')}
+                </Text>
+              )}
+              <PackageRow
+                item={item}
+                active={start + j === cursor}
+                selected={selected.has(item)}
+                nameWidth={nameWidth}
+                versionWidth={versionWidth}
+                compact={compact}
+              />
+            </Fragment>
+          )
+        })}
+      </Box>
+      <Box height={1}>
+        {detail && (
+          <Text dimColor wrap="truncate-end">
+            Skipped · {detail}
+          </Text>
+        )}
+      </Box>
     </Box>
   )
 }

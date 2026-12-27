@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -56,6 +56,12 @@ unixTest('a named update ignores unrelated errors and skips npm aliases', () => 
   expect(result.output).toContain('alias of original')
   expect(result.calls).not.toMatch(/offline|alias@/)
   expect(result.calls).toContain('install -g demo@1.1.0')
+  expect(
+    result.calls
+      .split('\n')
+      .filter((line) => line.startsWith('list '))
+      .map((line) => line.endsWith(' demo')),
+  ).toEqual([false, true, true])
   expect(result.output).toContain('✓ npm demo')
 })
 unixTest('an out-of-date selection cannot downgrade the locally installed package', () => {
@@ -69,4 +75,79 @@ unixTest('an install that exits zero without changing the version fails verifica
   expect(result.code).toBe(1)
   expect(result.output).toContain('Expected 1.1.0, found 1.0.0')
   expect(result.output).not.toContain('✓')
+})
+
+unixTest('pnpm checks the owning manifest for scoped links, file sources and registry installs', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'upit-pnpm-'))
+  try {
+    const dependencies: Record<string, { version: string; path: string }> = {}
+    for (const [name, spec] of Object.entries({
+      '@scope/demo': 'link:../demo',
+      local: 'file:../local',
+      normal: '^1.0.0',
+      unknown: null,
+    })) {
+      const owner = join(dir, name)
+      dependencies[name] = { version: '1.0.0', path: join(owner, 'node_modules', name) }
+      if (spec) {
+        mkdirSync(owner, { recursive: true })
+        writeFileSync(join(owner, 'package.json'), JSON.stringify({ dependencies: { [name]: spec } }))
+      }
+    }
+    const pnpm = join(dir, 'pnpm')
+    writeFileSync(
+      pnpm,
+      `#!/bin/sh
+case "$1" in
+ list) echo '${JSON.stringify([{ path: dir, dependencies }])}' ;;
+ view) echo "$2" >> "$PATH/lookups"; echo '"1.1.0"' ;;
+ *) exit 2 ;;
+esac`,
+    )
+    chmodSync(pnpm, 0o755)
+    const result = Bun.spawnSync([process.execPath, 'src/index.tsx', 'check', '--json'], {
+      env: { ...process.env, PATH: dir },
+    })
+    expect(result.exitCode).toBe(1)
+    const { items, errors } = JSON.parse(result.stdout.toString())
+    expect(items[0].skip).toContain('linked')
+    expect(items[1].skip).toContain('custom')
+    expect(items[2].kind).toBe('minor')
+    expect(errors[0]).toContain('Cannot verify pnpm source')
+    expect(readFileSync(join(dir, 'lookups'), 'utf8')).toBe('normal@latest\n')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+unixTest('Bun resolves its global directory once per batch and verifies fresh package versions', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'upit-bun-batch-'))
+  try {
+    const dependencies = { one: '1.0.0', two: '1.0.0' }
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies }))
+    for (const [name, version] of Object.entries(dependencies)) {
+      const path = join(dir, 'node_modules', name)
+      mkdirSync(path, { recursive: true })
+      writeFileSync(join(path, 'package.json'), JSON.stringify({ name, version }))
+    }
+    const bun = join(dir, 'bun')
+    writeFileSync(
+      bun,
+      `#!/bin/sh
+case "$1" in
+ pm) echo list >> "$PATH/calls"; echo "$PATH node_modules (2 installed)" ;;
+ info) echo '"1.1.0"' ;;
+ add) name="\${3%@*}"; echo '{"name":"'"$name"'","version":"1.1.0"}' > "$PATH/node_modules/$name/package.json" ;;
+esac`,
+    )
+    chmodSync(bun, 0o755)
+    const result = Bun.spawnSync([process.execPath, 'src/index.tsx', 'update', '-m', 'bun', '--safe', '-y'], {
+      env: { ...process.env, PATH: dir },
+    })
+    expect(result.exitCode).toBe(0)
+    expect(result.stdout.toString()).toContain('✓ bun two')
+    expect(readFileSync(join(dir, 'calls'), 'utf8')).toBe('list\nlist\n')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

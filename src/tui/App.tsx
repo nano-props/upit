@@ -55,7 +55,7 @@ function Results({
           {report.errors.length ? 'Scan incomplete.' : 'No global packages found.'}
         </Text>
       )}
-      <Box flexDirection="column" marginTop={1}>
+      <Box flexDirection="column" marginTop={items.length ? 0 : 1}>
         {shortcuts.map((row) => (
           <Text key={row[0][0]} wrap="truncate-end">
             {row.map(([key, label], index) => (
@@ -85,16 +85,18 @@ export function App({ managers }: { managers: PackageManager[] }) {
     const controller = new AbortController()
     active.current = controller
     const { signal } = controller
+    let failures: string[] = []
     try {
-      const failures = items.length
-        ? await upgrade(
-            items,
-            (message) => {
-              if (!signal.aborted) setScreen({ phase: 'updating', message })
-            },
-            signal,
-          )
-        : []
+      if (items.length) {
+        failures = await upgrade(
+          items,
+          (message) => {
+            if (!signal.aborted) setScreen({ phase: 'updating', message })
+          },
+          signal,
+        )
+        if (failures.length) process.exitCode = 1
+      }
       if (signal.aborted) return
       setScreen({ phase: 'scanning' })
       const report = managers.length
@@ -121,7 +123,7 @@ export function App({ managers }: { managers: PackageManager[] }) {
         })
     } finally {
       active.current = null
-      if (signal.aborted) exit()
+      if (signal.aborted) exit(failures.join('\n'))
     }
   }
 
