@@ -43,7 +43,10 @@ function Results({
   onUpdate: (items: Item[]) => void
 }) {
   const { report, summary, failures } = screen
-  const items = report.items.toSorted((a, b) => Number(!!b.kind) - Number(!!a.kind))
+  const groups = Map.groupBy(report.items, (item) => item.manager)
+  const items = Array.from(groups.values()).flatMap((group) =>
+    group.sort((a, b) => Number(!!b.kind) - Number(!!a.kind)),
+  )
   const errors = [...failures, ...report.errors]
   return (
     <>
@@ -127,11 +130,10 @@ export function App({ managers }: { managers: Manager[] }) {
     } else if (input === 'r' && screen.phase === 'ready') void refresh()
   })
 
-  const sources = managers.map((manager) =>
+  const sources =
     screen.phase === 'ready'
-      ? manager + ' ' + screen.report.items.filter((item) => item.manager === manager).length
-      : manager,
-  )
+      ? `${screen.report.items.length} package${screen.report.items.length === 1 ? '' : 's'}`
+      : managers.join('  ·  ')
   return (
     <Box flexDirection="column" width={Math.min(columns, 96)} paddingX={1}>
       <Box justifyContent="space-between" marginBottom={1}>
@@ -139,7 +141,7 @@ export function App({ managers }: { managers: Manager[] }) {
           ↑ upit
         </Text>
         <Text dimColor wrap="truncate-end">
-          {sources.join('  ·  ')}
+          {sources}
         </Text>
       </Box>
       {screen.phase === 'scanning' && (

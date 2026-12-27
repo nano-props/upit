@@ -53,13 +53,13 @@ esac`,
     try {
       const frame = await waitFor('skipped')
       expect(frame).toContain('1/1 selected')
+      expect(frame).toContain('npm (3)')
       expect(frame).toContain('current')
       expect(frame.indexOf('demo')).toBeLessThan(frame.indexOf('other'))
       const header = frame.split('\n').find((line) => line.includes('Current'))!
       const row = frame.split('\n').find((line) => line.includes('demo'))!
       for (const [label, value] of [
         ['Package', 'demo'],
-        ['Via', 'npm'],
         ['Current', '1.0.0'],
         ['Latest', '1.1.0'],
         ['Status', 'minor'],

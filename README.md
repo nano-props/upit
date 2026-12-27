@@ -12,7 +12,7 @@ bun run build
 ./dist/upit
 ```
 
-The TUI lists all global packages with available updates first. Minor and patch updates are selected by default. Use ↑/↓ to move, Space to toggle, Enter to install, `r` to refresh, or `q` to quit. The TUI refreshes after each batch and stays open until you quit.
+The TUI groups global packages by manager and shows updates first in each group. Minor and patch updates are selected by default. Use ↑/↓ to move, Space to toggle, Enter to install, `r` to refresh, or `q` to quit. The TUI refreshes after each batch and stays open until you quit.
 
 ## CLI
 
