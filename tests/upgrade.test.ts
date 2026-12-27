@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 function runUpdate(scenario: string, ...args: string[]) {
-  const dir = mkdtempSync(join(tmpdir(), 'upit-update-'))
+  const dir = mkdtempSync(join(tmpdir(), 'upit-cli-update-'))
   try {
     const npm = join(dir, 'npm')
     const calls = join(dir, 'calls')
@@ -78,7 +78,7 @@ unixTest('an install that exits zero without changing the version fails verifica
 })
 
 unixTest('pnpm checks the owning manifest for scoped links, file sources and registry installs', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'upit-pnpm-'))
+  const dir = mkdtempSync(join(tmpdir(), 'upit-cli-pnpm-'))
   try {
     const dependencies: Record<string, { version: string; path: string }> = {}
     for (const [name, spec] of Object.entries({
@@ -121,7 +121,7 @@ esac`,
 })
 
 unixTest('Bun resolves its global directory once per batch and verifies fresh package versions', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'upit-bun-batch-'))
+  const dir = mkdtempSync(join(tmpdir(), 'upit-cli-bun-batch-'))
   try {
     const dependencies = { one: '1.0.0', two: '1.0.0' }
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies }))

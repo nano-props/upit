@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 test('dry-run filters major updates, skips linked packages and never installs', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'upit-'))
+  const dir = mkdtempSync(join(tmpdir(), 'upit-cli-'))
   try {
     await Bun.write(
       join(dir, 'npm'),
@@ -38,7 +38,7 @@ esac`,
 test.skipIf(process.platform === 'win32')(
   'a broken Bun package keeps working packages visible and is never queried',
   async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'upit-bun-'))
+    const dir = mkdtempSync(join(tmpdir(), 'upit-cli-bun-'))
     try {
       await Bun.write(
         join(dir, 'bun'),

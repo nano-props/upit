@@ -21,23 +21,23 @@ async function main() {
     },
   })
   if (v.help)
-    return console.log(`upit                         Interactive picker (check when piped)
-upit list | check            Show installed packages or available updates
-upit update --all | --safe   Include all updates or skip major versions
-upit update <packages...>    Update matching names across selected managers
+    return console.log(`upit-cli                         Interactive picker (check when piped)
+upit-cli list | check            Show installed packages or available updates
+upit-cli update --all | --safe   Include all updates or skip major versions
+upit-cli update <packages...>    Update matching names across selected managers
 
--m, --manager npm,pnpm,bun   Restrict managers
-    --json                   Machine-readable list or check
-    --dry-run                Preview update commands
--y, --yes                    Update without confirmation`)
+-m, --manager npm,pnpm,bun       Restrict managers
+    --json                       Machine-readable list or check
+    --dry-run                    Preview update commands
+-y, --yes                        Update without confirmation`)
   const tty = process.stdin.isTTY && process.stdout.isTTY
   const mode = action ?? (tty && !v.json ? 'pick' : 'check')
-  if (!['check', 'list', 'update', 'pick'].includes(mode)) throw Error('Unknown command. See upit --help')
+  if (!['check', 'list', 'update', 'pick'].includes(mode)) throw Error('Unknown command. See upit-cli --help')
   if (mode === 'update') {
     if (v.json || Number(!!v.safe) + Number(!!v.all) + Number(!!names.length) !== 1)
       throw Error('Choose --all, --safe or package names. JSON is for list/check only.')
   } else if (names.length || v.safe || v.all || v.yes || v['dry-run'])
-    throw Error('Use upit update for upgrade options')
+    throw Error('Use upit-cli update for upgrade options')
   if (mode === 'pick' && (!tty || v.json)) throw Error('Interactive mode requires an interactive terminal')
   const requested = v.manager?.split(',').map((name) => name.trim())
   const selected = managers.filter((manager) => (!requested || requested.includes(manager)) && Bun.which(manager))
@@ -50,7 +50,7 @@ upit update <packages...>    Update matching names across selected managers
     if (typeof result === 'string' && result) console.error(result)
     return
   }
-  if (tty && !v.json) console.error('↑ upit   Scanning ' + selected.join(', ') + '…')
+  if (tty && !v.json) console.error('↑ upit-cli   Scanning ' + selected.join(', ') + '…')
   const report = await scan(selected, { check: mode !== 'list', names })
   if (report.errors.length) process.exitCode = 1
   if (v.json) return console.log(JSON.stringify(report, null, 2))

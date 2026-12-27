@@ -6,7 +6,7 @@ import { join } from 'node:path'
 test.skipIf(process.platform === 'win32')(
   'TUI stays open after updates, current packages and errors until quit',
   async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'upit-tui-'))
+    const dir = mkdtempSync(join(tmpdir(), 'upit-cli-tui-'))
     const npm = join(dir, 'npm')
     const state = join(dir, 'state')
     await Bun.write(
@@ -94,7 +94,7 @@ for (const early of [false, true]) {
   test.skipIf(process.platform === 'win32')(
     `failed TUI install returns 1 when quitting ${early ? 'during' : 'after'} the install`,
     async () => {
-      const dir = mkdtempSync(join(tmpdir(), 'upit-exit-'))
+      const dir = mkdtempSync(join(tmpdir(), 'upit-cli-exit-'))
       const npm = join(dir, 'npm')
       await Bun.write(
         npm,

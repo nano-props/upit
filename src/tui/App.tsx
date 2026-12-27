@@ -146,7 +146,7 @@ export function App({ managers }: { managers: PackageManager[] }) {
     <Box flexDirection="column" width={contentWidth(columns) + 2} paddingX={1}>
       <Box justifyContent="space-between" marginBottom={1}>
         <Text bold color="cyan">
-          ↑ upit
+          ↑ upit-cli
         </Text>
         <Text dimColor wrap="truncate-end">
           {sources}
