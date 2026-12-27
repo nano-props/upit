@@ -2,7 +2,7 @@
 set -eu
 
 CDPATH= cd -P "$(dirname "$0")/.."
-binary="$PWD/dist/upit-cli"
+binary="$PWD/dist/upit"
 bin_dir="${HOME:?}/.local/bin"
 
 if [ ! -f "$binary" ] || [ ! -x "$binary" ]; then
