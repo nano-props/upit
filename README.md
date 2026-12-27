@@ -2,7 +2,7 @@
 
 Check and update global npm, pnpm and Bun packages in one terminal.
 
-## Quick start
+## Quick start (Bun 1.5+ for AOT)
 
 ```sh
 git clone https://github.com/nano-props/upit.git

@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "bun src/index.tsx",
-    "build": "bun build src/index.tsx --compile --outfile dist/upit",
+    "build": "bun build src/index.tsx --compile --aot --outfile dist/upit",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
