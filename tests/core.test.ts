@@ -1,5 +1,5 @@
-import { test, expect } from "bun:test";
-import { classify, command, managers } from "../src/core";
+import { test, expect } from 'bun:test';
+import { classify, command, managers } from '#/core.ts';
 
 test("classifies stable updates and never downgrades", () => {
   expect(classify("1.0.0", "2.0.0")).toBe("major");

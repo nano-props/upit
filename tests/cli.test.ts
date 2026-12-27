@@ -1,7 +1,7 @@
-import { test, expect } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { test, expect } from 'bun:test';
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 test("dry-run filters major updates, skips linked packages and never installs", async () => {
   const dir = mkdtempSync(join(tmpdir(), "upit-"));
@@ -15,7 +15,6 @@ case "$1" in
  *) echo touched > "$MARKER"; exit 2 ;;
 esac`,
     );
-    const { chmodSync } = await import("node:fs");
     chmodSync(join(dir, "npm"), 0o755);
     const marker = join(dir, "marker");
     const run = (...args: string[]) =>

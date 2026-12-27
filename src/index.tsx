@@ -1,15 +1,9 @@
-import { parseArgs } from "node:util";
-import { createInterface } from "node:readline/promises";
-import { useState } from "react";
-import { render, Text, Box, useInput, useApp } from "ink";
-import {
-  managers,
-  scan,
-  upgrade,
-  command,
-  type Item,
-  type Manager,
-} from "./core";
+import { parseArgs } from 'node:util';
+import { createInterface } from 'node:readline/promises';
+import { useState } from 'react';
+import { render, Text, Box, useInput, useApp } from 'ink';
+import { managers, scan, upgrade, command } from '#/core.ts';
+import type { Item, Manager } from '#/core.ts';
 
 function Picker({
   rows,

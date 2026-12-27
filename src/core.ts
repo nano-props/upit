@@ -1,6 +1,6 @@
-import semver from "semver";
-import { join } from "node:path";
-import { lstat } from "node:fs/promises";
+import semver from 'semver';
+import { join } from 'node:path';
+import { lstat } from 'node:fs/promises';
 
 export const managers = ["npm", "pnpm", "bun"] as const;
 export type Manager = (typeof managers)[number];
