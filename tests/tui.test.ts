@@ -66,6 +66,10 @@ esac`,
       ]) {
         expect(row.indexOf(value)).toBe(header.indexOf(label))
       }
+      child.terminal!.write('\x1b[F')
+      await waitFor('Skipped · package manager')
+      child.terminal!.write('\x1b[H')
+      await waitFor('1/1 selected')
       child.terminal!.write('a')
       await waitFor('0/1 selected')
       child.terminal!.write('a')

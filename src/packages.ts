@@ -49,15 +49,11 @@ type Listing = { dependencies?: Record<string, Dependency> }
 const packageName = /^(@[\w.-]+\/)?[\w][\w.-]*$/
 
 function describePackage(manager: PackageManager, name: string, current: string, linked: boolean): GlobalPackage {
-  const skip = linked
-    ? 'linked or custom source'
-    : !packageName.test(name) || !semver.valid(current)
-      ? 'unsupported'
-      : semver.prerelease(current)
-        ? 'prerelease'
-        : ['npm', 'pnpm', 'bun', 'corepack'].includes(name)
-          ? 'package manager'
-          : undefined
+  let skip: string | undefined
+  if (linked) skip = 'linked or custom source'
+  else if (!packageName.test(name) || !semver.valid(current)) skip = 'unsupported'
+  else if (semver.prerelease(current)) skip = 'prerelease'
+  else if (['npm', 'pnpm', 'bun', 'corepack'].includes(name)) skip = 'package manager'
   return { manager, name, current, skip }
 }
 
@@ -85,26 +81,38 @@ async function listBun(signal?: AbortSignal): Promise<GlobalPackage[]> {
 
 async function list(manager: PackageManager, signal?: AbortSignal): Promise<GlobalPackage[]> {
   if (manager === 'bun') return listBun(signal)
-  const data: Listing | Listing[] = JSON.parse(await run([manager, 'list', '-g', '--depth=0', '--json'], signal))
+  const args = [manager, 'list', '-g', '--depth=0', '--json']
+  // npm only includes the original package name for aliases in long output.
+  if (manager === 'npm') args.push('--long')
+  const data: Listing | Listing[] = JSON.parse(await run(args, signal))
   const roots = Array.isArray(data) ? data : [data]
   return roots.flatMap((root) =>
     Object.entries(root.dependencies ?? {}).map(([name, dep]) => {
+      const current = typeof dep.version === 'string' ? dep.version : 'unknown'
+      if (dep.name && dep.name !== name) return { manager, name, current, skip: 'alias of ' + dep.name }
       const custom = Boolean(
-        dep.link ||
-        dep.isLink ||
-        (dep.from && dep.from !== name) ||
-        (dep.name && dep.name !== name) ||
-        /^(file:|git|link:)/.test(dep.resolved ?? ''),
+        dep.link || dep.isLink || (dep.from && dep.from !== name) || /^(file:|git|link:)/.test(dep.resolved ?? ''),
       )
-      return describePackage(manager, name, typeof dep.version === 'string' ? dep.version : 'unknown', custom)
+      return describePackage(manager, name, current, custom)
     }),
   )
 }
 
+async function checkLatest(item: GlobalPackage, signal?: AbortSignal) {
+  const { manager, name, current } = item
+  const action = manager === 'bun' ? 'info' : 'view'
+  try {
+    const latest = JSON.parse(await run([manager, action, name + '@latest', 'version', '--json'], signal))
+    item.kind = classifyUpdate(current, latest)
+    item.latest = latest
+  } catch (error) {
+    item.error = String(error)
+  }
+}
+
 export async function scan(
   selected: readonly PackageManager[],
-  check = true,
-  signal?: AbortSignal,
+  { check = true, names = [], signal }: { check?: boolean; names?: string[]; signal?: AbortSignal } = {},
 ): Promise<ScanReport> {
   const errors: string[] = []
   const groups = await Promise.all(
@@ -117,27 +125,22 @@ export async function scan(
       }
     }),
   )
-  const items = groups.flat()
+  const items = groups.flat().filter((item) => !names.length || names.includes(item.name))
+  if (names.length) {
+    if (errors.length) throw Error(errors.join('\n'))
+    const missing = names.filter((name) => !items.some((item) => item.name === name))
+    if (missing.length) throw Error('Not installed: ' + missing.join(', '))
+  }
   if (check) {
-    const queue = items.filter((i) => !i.skip && !i.error)
-    await Promise.all(
-      Array.from({ length: 5 }, async () => {
-        for (let i = queue.shift(); i && !signal?.aborted; i = queue.shift()) {
-          try {
-            const latest = JSON.parse(
-              await run(
-                [i.manager, i.manager === 'bun' ? 'info' : 'view', i.name + '@latest', 'version', '--json'],
-                signal,
-              ),
-            )
-            i.kind = classifyUpdate(i.current, latest)
-            i.latest = latest
-          } catch (e) {
-            i.error = String(e)
-          }
-        }
-      }),
-    )
+    const queue = items.filter((item) => !item.skip && !item.error)
+    async function worker() {
+      while (!signal?.aborted) {
+        const item = queue.shift()
+        if (!item) return
+        await checkLatest(item, signal)
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(5, queue.length) }, worker))
   }
   for (const item of items) if (item.error) errors.push(`${item.manager} ${item.name} ${item.error}`)
   return { items, errors }
@@ -156,18 +159,29 @@ export function updateCommand(i: GlobalPackage) {
   return [i.manager, i.manager === 'npm' ? 'install' : 'add', '-g', i.name + '@' + i.latest]
 }
 
+async function verifyInstalled(item: GlobalPackage, expected = item.latest, signal?: AbortSignal) {
+  const installed = (await list(item.manager, signal)).find((pkg) => pkg.name === item.name)
+  if (!installed) throw Error('Package no longer installed')
+  if (installed.error || installed.skip) throw Error(installed.error || installed.skip)
+  if (installed.current !== expected) throw Error(`Expected ${expected}, found ${installed.current}`)
+}
+
 export async function upgrade(items: GlobalPackage[], log: (message: string) => void, signal?: AbortSignal) {
   const failures: string[] = []
-  for (const i of items) {
-    // Let an active install finish before stopping the queue.
+  for (const [index, item] of items.entries()) {
     if (signal?.aborted) break
-    const args = updateCommand(i)
-    log('$ ' + args.join(' '))
+    const label = item.manager + ' ' + item.name
     try {
+      const args = updateCommand(item)
+      log(`[${index + 1}/${items.length}] ${label}  ${item.current} → ${item.latest}`)
+      await verifyInstalled(item, item.current, signal)
+      if (signal?.aborted) break
+      // Finish the active install and verify its result even if the user quits.
       await run(args, undefined, 180000)
-      log('✓ ' + i.name)
+      await verifyInstalled(item)
+      log('✓ ' + label)
     } catch (e) {
-      const message = '✗ ' + i.manager + ' ' + i.name + ' ' + String(e)
+      const message = '✗ ' + label + ' ' + String(e)
       failures.push(message)
       log(message)
     }

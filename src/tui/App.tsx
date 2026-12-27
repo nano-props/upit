@@ -21,12 +21,17 @@ function Results({
   const { report, summary, failures } = screen
   const { items } = report
   const { columns } = useWindowSize()
+  const errors = [...failures, ...report.errors]
+  const [errorIndex, setErrorIndex] = useState(0)
+  useInput((input) => {
+    if (input === 'e' && errors.length > 1) setErrorIndex((n) => (n + 1) % errors.length)
+  })
   const shortcuts = shortcutRows(
     contentWidth(columns),
     items.length > 0,
     items.some((item) => item.kind),
+    errors.length > 1,
   )
-  const errors = [...failures, ...report.errors]
   return (
     <>
       {summary && (
@@ -36,7 +41,7 @@ function Results({
       )}
       {errors.length > 0 && (
         <Text wrap="truncate-end" color="red">
-          {errors.length} {errors.length === 1 ? 'error' : 'errors'} · {Bun.stripANSI(errors[0]).replace(/\s+/g, ' ')}
+          Error {errorIndex + 1}/{errors.length} · {Bun.stripANSI(errors[errorIndex]).replace(/\s+/g, ' ')}
         </Text>
       )}
       {items.length ? (
@@ -93,7 +98,7 @@ export function App({ managers }: { managers: PackageManager[] }) {
       if (signal.aborted) return
       setScreen({ phase: 'scanning' })
       const report = managers.length
-        ? await scan(managers, true, signal)
+        ? await scan(managers, { signal })
         : {
             items: [],
             errors: ['No supported package managers found on PATH'],

@@ -16,6 +16,8 @@ Updates appear first within each manager. Minor and patch updates are preselecte
 
 ↑/↓ move · Space toggle · `a` toggle all · Enter install · `r` refresh · `q` quit
 
+Home/End jump to the first or last package. Page Up/Down scroll by page. Use `e` to cycle through errors.
+
 ## CLI
 
 ```sh
@@ -26,3 +28,6 @@ Updates appear first within each manager. Minor and patch updates are preselecte
 ./dist/upit update --all             # Include major updates after confirmation
 ./dist/upit --help                   # Show all options
 ```
+
+Named updates check only the requested packages. A missing name stops the command before installation.
+Each install checks the local version before and after. Batch updates continue past individual failures and return a nonzero exit code on failure.

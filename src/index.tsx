@@ -50,7 +50,7 @@ upit update <packages...>    Update matching names across selected managers
     return
   }
   if (tty && !v.json) console.error('↑ upit   Scanning ' + selected.join(', ') + '…')
-  const report = await scan(selected, mode !== 'list')
+  const report = await scan(selected, { check: mode !== 'list', names })
   if (report.errors.length) process.exitCode = 1
   if (v.json) return console.log(JSON.stringify(report, null, 2))
   report.errors.forEach((e) => console.error(e))
@@ -58,10 +58,23 @@ upit update <packages...>    Update matching names across selected managers
     for (const i of report.items) console.log([i.manager, i.name, i.current, i.skip].filter(Boolean).join(' '))
     return
   }
-  const rows = report.items.filter(
-    (i) => i.kind && (!v.safe || i.kind !== 'major') && (!names.length || names.includes(i.name)),
-  )
-  if (!rows.length) return console.log(report.errors.length ? 'Scan incomplete.' : 'No matching updates found.')
+  if (names.length) {
+    for (const item of report.items) {
+      if (item.kind || item.error) continue
+      const reason = item.skip
+        ? 'Skipped: ' + item.skip
+        : item.current === item.latest
+          ? 'Already up to date'
+          : 'No stable upgrade'
+      console.log(item.manager, item.name, reason)
+    }
+    if (report.errors.length) return
+  }
+  const rows = report.items.filter((item) => item.kind && (!v.safe || item.kind !== 'major'))
+  if (!rows.length) {
+    if (!names.length) console.log(report.errors.length ? 'Scan incomplete.' : 'No matching updates found.')
+    return
+  }
   for (const i of rows) console.log(i.manager, i.name, i.current, '→', i.latest, i.kind)
   if (mode === 'check') return
   if (v['dry-run']) return rows.forEach((i) => console.log(updateCommand(i).join(' ')))

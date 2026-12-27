@@ -22,10 +22,11 @@ export function visibleRange(items: GlobalPackage[], cursor: number, lines: numb
 }
 
 // Use the same rows for drawing shortcuts and reserving space for them.
-export function shortcutRows(width: number, hasItems: boolean, hasUpdates: boolean) {
+export function shortcutRows(width: number, hasItems: boolean, hasUpdates: boolean, multipleErrors = false) {
   const keys: [string, string][] = []
   if (hasItems) keys.push(['↑↓', 'move'])
   if (hasUpdates) keys.push(['space', 'toggle'], ['a', 'all'], ['enter', 'update'])
+  if (multipleErrors) keys.push(['e', 'next error'])
   keys.push(['r', 'refresh'], ['q', 'quit'])
   const rows: (typeof keys)[] = [[]]
   let used = 0

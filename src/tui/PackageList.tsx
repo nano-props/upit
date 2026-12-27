@@ -99,10 +99,15 @@ export function PackageList({
   const nameWidth = compact ? Math.max(1, width - 4) : remaining
   // Title, spacing, selection count, column headers and a spare terminal line.
   const lines = rows - 6 - reservedRows + Number(compact)
-  const { start, end } = visibleRange(items, cursor, lines, compact ? 2 : 1)
+  const detail = items[cursor].skip
+  const { start, end } = visibleRange(items, cursor, lines - Number(!!detail), compact ? 2 : 1)
   useInput((input, key) => {
     if (key.upArrow || input === 'k') move((n) => (n + items.length - 1) % items.length)
     if (key.downArrow || input === 'j') move((n) => (n + 1) % items.length)
+    if (key.home) move(0)
+    if (key.end) move(items.length - 1)
+    if (key.pageUp) move((n) => Math.max(0, n - (end - start)))
+    if (key.pageDown) move((n) => Math.min(items.length - 1, n + (end - start)))
     const current = items[cursor]
     if (input === ' ' && current.kind)
       setSelected((prev) => {
@@ -157,6 +162,11 @@ export function PackageList({
           </Fragment>
         )
       })}
+      {detail && (
+        <Text dimColor wrap="truncate-end">
+          Skipped · {detail}
+        </Text>
+      )}
     </Box>
   )
 }
